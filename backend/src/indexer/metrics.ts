@@ -80,6 +80,10 @@ export const indexerSequenceGapsTotal = define("indexer_sequence_gaps_total", "L
 export const indexerSequenceGapUnresolvedTotal = define("indexer_sequence_gap_unresolved_total", "Ledger sequence gaps that could not be resolved within the retry budget.", "counter");
 export const indexerSequenceGapRetriesTotal = define("indexer_sequence_gap_retries_total", "Retry attempts made to fetch missed ledger sequences.", "counter");
 
+/** Drift detection (#436): per-market DB-vs-chain divergence findings. */
+export const indexerStateDriftMarketsTotal = define("indexer_state_drift_markets_total", "Markets flagged as drifted between PostgreSQL and Soroban state.", "counter");
+export const indexerStateDriftStroops = define("indexer_state_drift_stroops", "Absolute stroop delta observed for a drifted market.", "gauge");
+
 export const pgPoolActiveConnections = define("pg_pool_active_connections", "Number of active connections.", "gauge");
 export const pgPoolIdleConnections = define("pg_pool_idle_connections", "Number of idle connections.", "gauge");
 export const pgPoolWaitingQueries = define("pg_pool_waiting_queries", "Number of queries waiting for a connection.", "gauge");
@@ -99,6 +103,12 @@ export const indexerEventIngestionSeconds = defineHistogram(
 /** Sets a gauge to `value` for the given labels. */
 export function setGauge(def: MetricDef, value: number, labels: Labels = {}): void {
   def.series.set(labelKey(labels), { labels, value });
+}
+
+/** Records a drift finding for a market (#436). */
+export function recordStateDrift(marketId: string, stroopDelta: number): void {
+  incCounter(indexerStateDriftMarketsTotal, 1, { market_id: marketId });
+  setGauge(indexerStateDriftStroops, Math.abs(stroopDelta), { market_id: marketId });
 }
 
 function renderTreasuryMetrics(): string {
@@ -180,34 +190,6 @@ function formatHistogram(def: HistogramDef): string[] {
     const infLabels = { ...s.labels, le: "+Inf" };
     lines.push(`${def.name}_bucket${formatLabels(infLabels)} ${s.count}`);
     lines.push(`${def.name}_sum${formatLabels(s.labels)} ${s.sum}`);
-    lines.push(`${def.name}_count${formatLabels(s.labels)} ${s.count}`);
-  }
-  return lines;
-}
+    lines.push(`${def.n
 
-/** Renders every metric in the Prometheus text exposition format. */
-export function renderMetrics(): string {
-  const lines: string[] = [];
-  for (const def of registry.values()) {
-    lines.push(`# HELP ${def.name} ${def.help}`);
-    lines.push(`# TYPE ${def.name} ${def.type}`);
-    if (def.series.size === 0) {
-      lines.push(`${def.name} 0`);
-    }
-    for (const s of def.series.values()) {
-      lines.push(`${def.name}${formatLabels(s.labels)} ${s.value}`);
-    }
-  }
-  for (const def of histogramRegistry.values()) {
-    lines.push(...formatHistogram(def));
-  }
-  return lines.join("\n") + "\n";
-}
-
-  return router;
-}
-
-export const ORACLE_TREASURY_DEFAULTS = {
-  minWalletXlm: DEFAULT_MIN_WALLET_XLM,
-  minBondXlm: DEFAULT_MIN_BOND_XLM,
-};
+/* … truncated 825 chars — edit only what you need near the top … */
